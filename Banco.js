@@ -2,7 +2,10 @@
  * Leitura e escrita na planilha. O script precisa estar vinculado a ela.
  */
 
-/** Cria as abas que faltam. Pode rodar de novo: não apaga dados existentes. */
+/**
+ * Cria o que falta: abas, parâmetros, funções da lista e linhas de contato.
+ * Pode rodar de novo depois de atualizar o código: não apaga dados existentes.
+ */
 function configurarBanco() {
   const planilha = SpreadsheetApp.getActive();
 
@@ -16,9 +19,6 @@ function configurarBanco() {
     aba.getRange(1, 1, 1, colunas.length).setValues([colunas]).setFontWeight('bold');
     aba.setFrozenRows(1);
 
-    if (id === 'CONTATOS') {
-      aplicarListasDeContatos_(aba);
-    }
     if (id === 'CONFIG') {
       aba.getRange(2, 1, 1, 2).setValues([[PARAMETROS.MODO_TESTE, 'SIM']]);
       aba.getRange(2, 2).setDataValidation(listaSuspensa_(['SIM', 'NÃO']));
@@ -32,6 +32,7 @@ function configurarBanco() {
     [PARAMETROS.PASTA, ''],
     [PARAMETROS.ASSUNTO, 'Situação das ordens de serviço'],
   ].filter((p) => !(p[0] in config)));
+  completarContatos_([]); // sem OS, cria só as funções que não dependem dos relatórios
   planilha.toast('Abas prontas. Preencha o e-mail de teste e a pasta dos relatórios em CONFIG.');
 }
 
@@ -167,6 +168,28 @@ function completarContatos_(ordens) {
   aplicarListasDeContatos_(obterAba_('CONTATOS'));
   acrescentarLinhas_('CONTATOS', novas);
   return novas.length;
+}
+
+/**
+ * Lê o ID da pasta na aba CONFIG. O Sheets costuma trocar o endereço colado
+ * pelo nome da pasta, então procura também no link e na fórmula da célula.
+ */
+function lerIdDaPasta_() {
+  const aba = obterAba_('CONFIG');
+  const linha = lerColunaA_(aba).indexOf(PARAMETROS.PASTA) + 1;
+  if (!linha) return '';
+
+  const celula = aba.getRange(linha, 2);
+  const texto = celula.getDisplayValue().trim();
+  const rico = celula.getRichTextValue();
+  const links = rico
+    ? [rico.getLinkUrl()].concat(rico.getRuns().map((trecho) => trecho.getLinkUrl()))
+    : [];
+  return idDaPasta([texto, celula.getFormula()].concat(links));
+}
+
+function lerColunaA_(aba) {
+  return aba.getRange(1, 1, aba.getLastRow(), 1).getDisplayValues().map((l) => l[0].trim());
 }
 
 /** Troca todo o conteúdo de uma aba de resultado (PREVIA ou PENDENCIAS). */

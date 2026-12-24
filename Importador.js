@@ -50,9 +50,11 @@ function importarRelatorios() {
  * mais novo. Exige os dois: com um só, parte das OS sumiria do banco.
  */
 function localizarRelatorios_() {
-  const valor = lerConfig_()[PARAMETROS.PASTA] || '';
-  const id = (valor.match(/[-\w]{25,}/) || [])[0];
-  if (!id) throw new Error('Preencha "' + PARAMETROS.PASTA + '" na aba CONFIG com o link da pasta.');
+  const id = lerIdDaPasta_();
+  if (!id) {
+    throw new Error('Não achei o link da pasta em "' + PARAMETROS.PASTA + '", na aba CONFIG. ' +
+      'Abra a pasta no Drive, copie o endereço do navegador e cole com Ctrl+Shift+V.');
+  }
 
   const recentes = {};
   const arquivos = DriveApp.getFolderById(id).getFiles();
@@ -66,6 +68,17 @@ function localizarRelatorios_() {
   if (!recentes.geral) throw new Error('Não achei o relatório ordens.xlsx na pasta.');
   if (!recentes.faturamento) throw new Error('Não achei o relatório ordens-gerar-faturamento.xlsx na pasta.');
   return [recentes.geral, recentes.faturamento].sort((a, b) => a.getLastUpdated() - b.getLastUpdated());
+}
+
+/** Acha o ID em um link de pasta do Drive ou em um ID colado sozinho. */
+function idDaPasta(candidatos) {
+  for (const candidato of candidatos) {
+    const valor = candidato || '';
+    const achado = valor.match(/\/folders\/([-\w]+)/) || valor.match(/[?&]id=([-\w]+)/) ||
+      valor.match(/^([-\w]{25,})$/);
+    if (achado) return achado[1];
+  }
+  return '';
 }
 
 /** Aceita também cópias do navegador, como "ordens (1).xlsx". */
