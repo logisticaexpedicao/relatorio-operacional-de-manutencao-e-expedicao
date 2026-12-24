@@ -26,6 +26,7 @@ const FUNCOES = {
   LIDER: 'LÍDER DE POLO',
   EXPEDICAO: 'EXPEDIÇÃO',
   VENDEDOR: 'VENDEDOR',
+  GERENTE: 'GERENTE COMERCIAL',
   COLETAS: 'COLETAS',
   ESTOQUE: 'ESTOQUE/SISTEMA',
 };
@@ -40,6 +41,7 @@ const CRITERIO_POR_FUNCAO = {
   'LÍDER DE POLO': 'REGIAO',
   'EXPEDIÇÃO': 'REGIAO',
   'VENDEDOR': 'VENDEDOR',
+  'GERENTE COMERCIAL': 'GERAL',
   'COLETAS': 'GERAL',
   'ESTOQUE/SISTEMA': 'GERAL',
 };
@@ -53,6 +55,11 @@ const REGRAS_DE_ENVIO = {
   'ENTREGA NÃO REALIZADA': [FUNCOES.VENDEDOR],
   'RETIRADA NÃO REALIZADA': [FUNCOES.COLETAS],
   'TROCA DE EQUIPAMENTO': [FUNCOES.ESTOQUE],
+};
+
+/** Representantes que não são uma pessoa: quem recebe no lugar do vendedor. */
+const SUBSTITUTO_DO_VENDEDOR = {
+  'E-COMMERCE': FUNCOES.GERENTE,
 };
 
 /** Situações do ERP que ficam no banco, mas não geram e-mail nem pendência. */

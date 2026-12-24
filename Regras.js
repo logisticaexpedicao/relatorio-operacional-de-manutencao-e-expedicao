@@ -27,6 +27,12 @@ function chaveDaOrdem(ordem) {
   return normalizar(ordem.numero) + '|' + normalizar(ordem.equipamento);
 }
 
+/** Troca a função VENDEDOR pela substituta quando o representante não é uma pessoa. */
+function funcaoDestino(ordem, funcao) {
+  if (funcao !== FUNCOES.VENDEDOR) return funcao;
+  return SUBSTITUTO_DO_VENDEDOR[normalizar(ordem.vendedor)] || funcao;
+}
+
 /** Contatos ativos de uma função que devem receber a OS. */
 function contatosDaFuncao(ordem, funcao, contatos) {
   const criterio = CRITERIO_POR_FUNCAO[funcao];
@@ -84,7 +90,8 @@ function montarEnvios(ordens, contatos, historico) {
       ? resumo[chave].emails
       : {};
 
-    REGRAS_DE_ENVIO[situacao].forEach((funcao) => {
+    REGRAS_DE_ENVIO[situacao].forEach((funcaoDaRegra) => {
+      const funcao = funcaoDestino(ordem, funcaoDaRegra);
       const destinatarios = contatosDaFuncao(ordem, funcao, contatos);
       if (destinatarios.length === 0) {
         pendencias.push({ ordem: ordem, motivo: 'Sem contato ativo para ' + funcao });

@@ -17,9 +17,7 @@ function configurarBanco() {
     aba.setFrozenRows(1);
 
     if (id === 'CONTATOS') {
-      const linhas = aba.getMaxRows() - 1;
-      aba.getRange(2, 1, linhas, 1).setDataValidation(listaSuspensa_(Object.values(FUNCOES)));
-      aba.getRange(2, 5, linhas, 1).setDataValidation(listaSuspensa_(['SIM', 'NÃO']));
+      aplicarListasDeContatos_(aba);
     }
     if (id === 'CONFIG') {
       aba.getRange(2, 1, 1, 2).setValues([[PARAMETROS.MODO_TESTE, 'SIM']]);
@@ -35,6 +33,12 @@ function configurarBanco() {
     [PARAMETROS.ASSUNTO, 'Situação das ordens de serviço'],
   ].filter((p) => !(p[0] in config)));
   planilha.toast('Abas prontas. Preencha o e-mail de teste e a pasta dos relatórios em CONFIG.');
+}
+
+function aplicarListasDeContatos_(aba) {
+  const linhas = aba.getMaxRows() - 1;
+  aba.getRange(2, 1, linhas, 1).setDataValidation(listaSuspensa_(Object.values(FUNCOES)));
+  aba.getRange(2, 5, linhas, 1).setDataValidation(listaSuspensa_(['SIM', 'NÃO']));
 }
 
 function listaSuspensa_(valores) {
@@ -128,7 +132,7 @@ function gravarOrdens_(ordens) {
 }
 
 /**
- * Cria em CONTATOS as linhas que faltam (região, vendedor, coletas e estoque),
+ * Cria em CONTATOS as linhas que faltam (região, vendedor, gerente comercial, coletas e estoque),
  * com o e-mail em branco. Nunca altera nem apaga linhas existentes.
  */
 function completarContatos_(ordens) {
@@ -142,11 +146,14 @@ function completarContatos_(ordens) {
     if (!existe(funcao, 'regiao', regiao)) novas.push([funcao, regiao, '', '', 'SIM']);
   }));
   unicos('vendedor').forEach((nome) => {
+    if (SUBSTITUTO_DO_VENDEDOR[normalizar(nome)]) return;
     if (!existe(FUNCOES.VENDEDOR, 'nome', nome)) novas.push([FUNCOES.VENDEDOR, '', nome, '', 'SIM']);
   });
-  [FUNCOES.COLETAS, FUNCOES.ESTOQUE].forEach((funcao) => {
+  [FUNCOES.GERENTE, FUNCOES.COLETAS, FUNCOES.ESTOQUE].forEach((funcao) => {
     if (!existe(funcao)) novas.push([funcao, '', '', '', 'SIM']);
   });
+  // Atualiza as listas antes: uma aba antiga recusaria funções criadas depois dela.
+  aplicarListasDeContatos_(obterAba_('CONTATOS'));
   acrescentarLinhas_('CONTATOS', novas);
   return novas.length;
 }
