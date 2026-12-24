@@ -41,44 +41,22 @@ function contatosDaFuncao(ordem, funcao, contatos) {
 
   return contatos.filter((c) => {
     if (!c.ativo || !emailValido(c.email) || normalizar(c.funcao) !== normalizar(funcao)) return false;
-    const regiaoContato = normalizar(c.regiao);
-    if (criterio === 'REGIAO') return regiao !== '' && regiaoContato === regiao;
+    if (criterio === 'REGIAO') return regiao !== '' && normalizar(c.regiao) === regiao;
     if (criterio === 'VENDEDOR') return vendedor !== '' && normalizar(c.nome) === vendedor;
-    return regiaoContato === '' || regiaoContato === regiao;
+    return criterio === 'GERAL';
   });
 }
 
 /**
- * Lê o histórico em ordem cronológica e guarda, por OS, a última situação
- * avisada e quem já foi avisado dela. Se a OS muda e depois volta para uma
- * situação antiga, o aviso é enviado de novo.
+ * Monta a lista completa de OS de cada pessoa.
+ * Quem está em jaReceberam (e-mails em minúsculas) fica de fora dos envios.
+ * @return {{envios: Array<{email: string, ordens: Array}>, pulados: number, pendencias: Array}}
  */
-function resumirHistorico(envios) {
-  const resumo = {};
-  envios.forEach((e) => {
-    const chave = chaveDaOrdem(e);
-    const situacao = normalizar(e.situacao);
-    if (!resumo[chave] || resumo[chave].situacao !== situacao) {
-      resumo[chave] = { situacao: situacao, emails: {} };
-    }
-    resumo[chave].emails[e.destinatario.toLowerCase()] = true;
-  });
-  return resumo;
-}
-
-/**
- * Decide o que enviar.
- * @return {{envios: Array<{email: string, ordens: Array}>, pendencias: Array}}
- */
-function montarEnvios(ordens, contatos, historico) {
-  const resumo = resumirHistorico(historico);
+function montarEnvios(ordens, contatos, jaReceberam) {
   const porEmail = {};
   const pendencias = [];
 
-  const semAviso = SITUACOES_SEM_AVISO.map(normalizar);
-
   ordens.forEach((original) => {
-    if (semAviso.indexOf(normalizar(original.situacao)) !== -1) return;
     const situacao = situacaoOficial(original.situacao);
     if (!situacao) {
       pendencias.push({ ordem: original, motivo: 'Situação não reconhecida' });
@@ -86,9 +64,6 @@ function montarEnvios(ordens, contatos, historico) {
     }
     const ordem = Object.assign({}, original, { situacao: situacao });
     const chave = chaveDaOrdem(ordem);
-    const avisados = resumo[chave] && resumo[chave].situacao === normalizar(situacao)
-      ? resumo[chave].emails
-      : {};
 
     REGRAS_DE_ENVIO[situacao].forEach((funcaoDaRegra) => {
       const funcao = funcaoDestino(ordem, funcaoDaRegra);
@@ -98,16 +73,16 @@ function montarEnvios(ordens, contatos, historico) {
       }
       destinatarios.forEach((c) => {
         const email = c.email.toLowerCase();
-        if (avisados[email]) return;
         if (!porEmail[email]) porEmail[email] = {};
         porEmail[email][chave] = ordem; // a chave evita repetir a OS para quem tem duas funções
       });
     });
   });
 
-  const envios = Object.keys(porEmail).map((email) => ({
+  const emails = Object.keys(porEmail);
+  const envios = emails.filter((email) => jaReceberam.indexOf(email) === -1).map((email) => ({
     email: email,
     ordens: Object.keys(porEmail[email]).map((k) => porEmail[email][k]),
   }));
-  return { envios: envios, pendencias: pendencias };
+  return { envios: envios, pulados: emails.length - envios.length, pendencias: pendencias };
 }

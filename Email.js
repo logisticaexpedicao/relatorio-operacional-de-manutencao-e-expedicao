@@ -13,15 +13,27 @@ function onOpen() {
 
 /** Mostra na aba PREVIA quem receberia o quê, sem enviar nada. */
 function gerarPrevia() {
-  const resultado = calcularEnvios_();
+  const resultado = calcularEnvios_(emModoDeTeste_(lerConfig_()));
   SpreadsheetApp.getActive().toast(
     resultado.envios.length + ' e-mail(s) na PREVIA e ' +
-    resultado.pendencias.length + ' item(ns) em PENDENCIAS.'
+    resultado.pendencias.length + ' item(ns) em PENDENCIAS.' + textoPulados_(resultado.pulados)
   );
 }
 
+/** Só um "NÃO" explícito desliga o teste: célula vazia ou apagada não envia de verdade. */
+function emModoDeTeste_(config) {
+  return normalizar(config[PARAMETROS.MODO_TESTE]) !== 'NAO';
+}
+
+function textoPulados_(pulados) {
+  return pulados
+    ? ' ' + pulados + ' pessoa(s) já receberam esta importação. Para reenviar, importe os relatórios de novo.'
+    : '';
+}
+
 /**
- * Envia um e-mail por pessoa com as OS novas ou que mudaram de situação.
+ * Envia a cada pessoa a lista completa das suas OS, uma vez por importação.
+ * Se o envio parar no meio ou no limite diário, rodar de novo alcança só quem falta.
  * Em modo de teste tudo vai para o e-mail de teste e nada entra no histórico.
  */
 function enviarEmails() {
@@ -30,14 +42,14 @@ function enviarEmails() {
 
   try {
     const config = lerConfig_();
-    // Só um "NÃO" explícito desliga o teste: célula vazia ou apagada não envia de verdade.
-    const teste = normalizar(config[PARAMETROS.MODO_TESTE]) !== 'NAO';
+    const teste = emModoDeTeste_(config);
     const emailTeste = config[PARAMETROS.EMAIL_TESTE] || '';
     if (teste && !emailValido(emailTeste)) {
       throw new Error('Preencha um "' + PARAMETROS.EMAIL_TESTE + '" válido na aba CONFIG.');
     }
 
-    const envios = calcularEnvios_().envios;
+    const resultado = calcularEnvios_(teste);
+    const envios = resultado.envios;
     const assunto = config[PARAMETROS.ASSUNTO] || 'Situação das ordens de serviço';
     let enviados = 0;
     let falhas = 0;
@@ -57,23 +69,32 @@ function enviarEmails() {
         continue;
       }
       enviados++;
-      // Registra logo após cada envio: se o script parar, ninguém recebe em dobro.
-      if (!teste) registrarEnvio_(envio);
+      // Grava na hora: se o script parar, a próxima rodada sabe quem já recebeu.
+      if (!teste) registrarEnvio_(envio, resultado.importacao);
     }
 
     const naoEnviados = envios.length - enviados - falhas;
     SpreadsheetApp.getActive().toast(
       enviados + ' e-mail(s) enviado(s)' + (teste ? ' em modo de teste' : '') +
       (falhas ? ', ' + falhas + ' falha(s), veja o registro de execução' : '') +
-      (naoEnviados ? ', ' + naoEnviados + ' adiado(s) pelo limite diário' : '') + '.'
+      (naoEnviados ? ', ' + naoEnviados + ' adiado(s) pelo limite diário' : '') + '.' +
+      textoPulados_(resultado.pulados)
     );
   } finally {
     trava.releaseLock();
   }
 }
 
-function calcularEnvios_() {
-  const resultado = montarEnvios(lerOrdens_(), lerContatos_(), lerHistorico_());
+function calcularEnvios_(teste) {
+  const ordens = lerOrdens_();
+  // Todas as linhas de uma importação têm o mesmo horário, que serve para identificá-la.
+  const importacao = (ordens.find((o) => o.importacao) || {}).importacao || '';
+  if (!teste && !importacao) throw new Error('Importe os relatórios do ERP antes de enviar.');
+  // O teste não consulta o histórico, para poder ser repetido à vontade.
+  const jaReceberam = teste ? [] : lerQuemJaRecebeu_(importacao);
+
+  const resultado = montarEnvios(ordens, lerContatos_(), jaReceberam);
+  resultado.importacao = importacao;
 
   const previa = [];
   resultado.envios.forEach((e) => e.ordens.forEach((o) => {
@@ -87,11 +108,12 @@ function calcularEnvios_() {
   return resultado;
 }
 
-function registrarEnvio_(envio) {
+function registrarEnvio_(envio, importacao) {
   const agora = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm:ss');
   acrescentarLinhas_('ENVIOS', envio.ordens.map((o) => [
-    agora, o.numero, o.equipamento, o.situacao, envio.email,
+    agora, o.numero, o.equipamento, o.situacao, envio.email, importacao,
   ]));
+  SpreadsheetApp.flush();
 }
 
 function agruparPorSituacao_(ordens) {

@@ -79,6 +79,7 @@ function lerOrdens_() {
     situacao: r['Situação'],
     regiao: r['Região'],
     vendedor: r['Vendedor'],
+    importacao: r['Atualizado em'],
   }));
 }
 
@@ -92,13 +93,23 @@ function lerContatos_() {
   }));
 }
 
-function lerHistorico_() {
-  return lerAba_('ENVIOS').map((r) => ({
-    numero: r['Número da OS'],
-    equipamento: r['Equipamento'],
-    situacao: r['Situação'],
-    destinatario: r['Destinatário'],
-  }));
+/** E-mails que já receberam a lista desta importação. */
+function lerQuemJaRecebeu_(importacao) {
+  completarCabecalho_('ENVIOS');
+  const emails = lerAba_('ENVIOS')
+    .filter((r) => r['Importação'] === importacao)
+    .map((r) => r['Destinatário'].toLowerCase());
+  return Array.from(new Set(emails));
+}
+
+/** Acrescenta no fim as colunas que faltam em uma aba criada por versão anterior. */
+function completarCabecalho_(id) {
+  const aba = obterAba_(id);
+  const colunas = COLUNAS[id];
+  const atual = aba.getRange(1, 1, 1, colunas.length).getDisplayValues()[0];
+  colunas.forEach((nome, i) => {
+    if (atual[i].trim() === '') aba.getRange(1, i + 1).setValue(nome).setFontWeight('bold');
+  });
 }
 
 function lerConfig_() {
@@ -132,7 +143,7 @@ function gravarOrdens_(ordens) {
 }
 
 /**
- * Cria em CONTATOS as linhas que faltam (região, vendedor, gerente comercial, coletas e estoque),
+ * Cria em CONTATOS as linhas que faltam (região, vendedor, gerente comercial, financeiro, coletas e estoque),
  * com o e-mail em branco. Nunca altera nem apaga linhas existentes.
  */
 function completarContatos_(ordens) {
@@ -149,7 +160,7 @@ function completarContatos_(ordens) {
     if (SUBSTITUTO_DO_VENDEDOR[normalizar(nome)]) return;
     if (!existe(FUNCOES.VENDEDOR, 'nome', nome)) novas.push([FUNCOES.VENDEDOR, '', nome, '', 'SIM']);
   });
-  [FUNCOES.GERENTE, FUNCOES.COLETAS, FUNCOES.ESTOQUE].forEach((funcao) => {
+  [FUNCOES.GERENTE, FUNCOES.FINANCEIRO, FUNCOES.COLETAS, FUNCOES.ESTOQUE].forEach((funcao) => {
     if (!existe(funcao)) novas.push([funcao, '', '', '', 'SIM']);
   });
   // Atualiza as listas antes: uma aba antiga recusaria funções criadas depois dela.
